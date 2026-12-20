@@ -101,9 +101,17 @@ body{background:#1c1c26;color:#292633}
 .records .record-meaning{margin:0;min-width:0;overflow-wrap:anywhere}
 .records .record-main .record-delete{margin:0 0 0 auto;align-self:flex-end}
 @media(max-width:360px){.records .record-main{grid-template-columns:minmax(76px,31%) minmax(0,1fr);gap:9px}.records .record-meaning{font-size:12px;padding:7px}}
+
+/* Share action: keep both existing centered buttons unchanged. */
+#result .result-share-row{display:flex;justify-content:flex-end;margin:5px 0 -5px}
+#result #share{display:grid;place-items:center;width:32px;height:32px;padding:5px;border:0;background:transparent;color:#55434b;cursor:pointer}
+#result #share svg{width:17px;height:17px;display:block}
+#result #share:active{opacity:.55}
+#result #share:focus-visible{outline:2px solid #55434b;outline-offset:1px}
+#result #share:disabled{opacity:.45;cursor:wait}
 </style></head><body><main class="app"><header class="top"><button id="sound" class="sound">♪</button></header>
 <section id="home"><div class="scene"></div><div class="panel"><h2>어쩌면 이미 답은 정해져 있을지도 모릅니다.</h2><textarea id="question" rows="3" placeholder="궁금한 것을 적어도 되고, 비워도 괜찮아요."></textarea><div id="deck" class="deck">☾</div><button id="draw" class="btn">카드 열기</button></div></section>
-<section id="result" class="hidden"><div class="panel"><div class="deck cardface" id="face"><img id="cardimg" alt="뽑은 타로 카드"></div><h2 id="ct" class="cardtitle"></h2><div id="or" class="orient"></div><p id="meaning"></p><hr><p><b>이 카드를 보고 어떤 생각이 들었나요?</b></p><textarea id="reflection" rows="8" placeholder="마음에 떠오른 걸 자유롭게 적어주세요."></textarea><button id="save" class="btn">기록하기</button><button id="again" class="btn">한 장 더 뽑기</button></div></section>
+<section id="result" class="hidden"><div class="panel"><div class="deck cardface" id="face"><img id="cardimg" alt="뽑은 타로 카드"></div><h2 id="ct" class="cardtitle"></h2><div id="or" class="orient"></div><p id="meaning"></p><hr><p><b>이 카드를 보고 어떤 생각이 들었나요?</b></p><textarea id="reflection" rows="8" placeholder="마음에 떠오른 걸 자유롭게 적어주세요."></textarea><button id="save" class="btn">기록하기</button><button id="again" class="btn">한 장 더 뽑기</button><div class="result-share-row"><button id="share" type="button" aria-label="공유하기" title="공유하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/></svg></button></div></div></section>
 <section id="records" class="hidden records"><div class="panel"><h2>마음 기록</h2><div id="list"></div><hr><div class="backup"><button id="export" class="btn">기록 백업하기</button><button id="importBtn" class="btn">기록 불러오기</button><input id="importFile" class="file" type="file" accept="application/json"></div><p class="tiny">백업 파일에는 질문·카드·정/역방향·기록·날짜가 함께 저장돼요.</p></div></section>
 <nav class="nav"><button id="recordsNav">▣ 기록</button><button id="homeNav">⌂ 홈</button></nav></main>
 
@@ -181,7 +189,58 @@ function cardCode(name){const major=['The Fool','The Magician','The High Prieste
 function cardSources(code){return ['https://raw.githubusercontent.com/sixseeds/tarot-api/main/cards/'+code+'.jpg','https://cdn.jsdelivr.net/gh/sixseeds/tarot-api@main/cards/'+code+'.jpg','https://petaloverflow.github.io/tarot-api/cards/'+code+'.jpg']}
 function show(id){['home','result','records'].forEach(x=>$('#'+x).classList.toggle('hidden',x!==id));if(id==='records')render()}
 function secureRandomInt(max){if(!Number.isSafeInteger(max)||max<1||max>4294967296)throw new RangeError('Invalid random range');const range=4294967296,limit=Math.floor(range/max)*max,buf=new Uint32Array(1);do{crypto.getRandomValues(buf)}while(buf[0]>=limit);return buf[0]%max}
-$('#draw').onclick=()=>{if(!cards.length)return;let choice=secureRandomInt(cards.length*2);let c=cards[Math.floor(choice/2)],rev=(choice%2===1);current={...c,rev,q:$('#question').value.trim()};$('#ct').textContent=c.en+' · '+c.ko;$('#or').textContent=rev?'역방향 REVERSED':'정방향 UPRIGHT';$('#meaning').textContent=(rev?c.r:c.u);const code=cardCode(c.en);const img=$('#cardimg');img.style.display='block';img.alt='';img.classList.toggle('reversed',rev);let sources=cardSources(code);let si=0;img.onerror=()=>{si++;if(si<sources.length){img.src=sources[si]}else{img.onerror=null;img.style.display='none'}};img.src=sources[0];$('#face').style.transform='none';$('#reflection').value='';show('result')};
+
+/* Share only the drawn card, direction and interpretation. Never include private notes or questions. */
+let shareFile=null,shareVersion=0,sharing=false;
+function shareText(c){return c.en+' · '+c.ko+'\n'+(c.rev?'역방향 REVERSED':'정방향 UPRIGHT')+'\n\n'+(c.rev?c.r:c.u)}
+function shareImage(src,timeout=2400){return new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin='anonymous';const timer=setTimeout(()=>{im.onload=im.onerror=null;reject(Error('Image timeout'))},timeout);im.onload=()=>{clearTimeout(timer);resolve(im)};im.onerror=()=>{clearTimeout(timer);reject(Error('Image unavailable'))};im.src=src})}
+function shareLines(ctx,text,width){const lines=[];for(const paragraph of String(text).split('\n')){let line='';for(const ch of paragraph){if(line&&ctx.measureText(line+ch).width>width){lines.push(line.trimEnd());line=ch.trimStart()}else line+=ch}lines.push(line.trimEnd())}return lines}
+async function prepareShare(c,sources){
+  const version=++shareVersion;shareFile=null;$('#share').disabled=true;
+  try{
+    let im=null;for(const src of sources){if(version!==shareVersion)return;try{im=await shareImage(src);break}catch(e){}}
+    if(!im||version!==shareVersion)return;
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),w=800,p=58;
+    const title=c.en+' · '+c.ko,meaning=String(c.rev?c.r:c.u);
+    ctx.font='bold 36px sans-serif';const titles=shareLines(ctx,title,w-2*p);
+    ctx.font='30px sans-serif';const lines=shareLines(ctx,meaning,w-2*p);
+    const cardH=530,cardW=Math.min(335,cardH*im.naturalWidth/im.naturalHeight);
+    canvas.width=w;canvas.height=cardH+titles.length*45+lines.length*46+238;
+    ctx.fillStyle='#2f2937';ctx.fillRect(0,0,w,canvas.height);
+    ctx.fillStyle='#d1b4a5';ctx.fillRect(22,22,w-44,canvas.height-44);
+    ctx.strokeStyle='#292734';ctx.lineWidth=6;ctx.strokeRect(22,22,w-44,canvas.height-44);
+    ctx.save();ctx.translate(w/2,58+cardH/2);if(c.rev)ctx.rotate(Math.PI);
+    ctx.drawImage(im,-cardW/2,-cardH/2,cardW,cardH);ctx.restore();
+    let y=58+cardH+42;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#292734';ctx.font='bold 36px sans-serif';
+    for(const line of titles){ctx.fillText(line,w/2,y);y+=45}
+    ctx.font='26px sans-serif';ctx.fillStyle='#77616b';ctx.fillText(c.rev?'역방향 REVERSED':'정방향 UPRIGHT',w/2,y+8);y+=66;
+    ctx.fillStyle='#292734';ctx.fillRect(p,y,w-2*p,2);y+=23;
+    ctx.font='30px sans-serif';ctx.textAlign='left';for(const line of lines){ctx.fillText(line,p,y);y+=46}
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(blob&&version===shareVersion)shareFile=new File([blob],'tarot-'+cardCode(c.en)+'.png',{type:'image/png'});
+  }catch(e){}finally{if(version===shareVersion)$('#share').disabled=false}
+}
+function saveShareImage(file){const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+$('#share').onclick=async()=>{
+  if(!current||sharing)return;
+  const c=current,file=shareFile,data={title:'타로 카드',text:shareText(c)};
+  sharing=true;
+  try{
+    if(navigator.share){
+      if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:data.title});return}
+      await navigator.share(data);return;
+    }
+    if(file){saveShareImage(file);return}
+    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(data.text);alert('카드 해석을 복사했어요.');return}
+    prompt('카드 해석을 복사해 주세요.',data.text);
+  }catch(e){if(e.name!=='AbortError'){
+    if(file)saveShareImage(file);
+    else if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(data.text);alert('카드 해석을 복사했어요.')}catch(err){prompt('카드 해석을 복사해 주세요.',data.text)}}
+    else prompt('카드 해석을 복사해 주세요.',data.text);
+  }}finally{sharing=false}
+};
+
+$('#draw').onclick=()=>{if(!cards.length)return;let choice=secureRandomInt(cards.length*2);let c=cards[Math.floor(choice/2)],rev=(choice%2===1);current={...c,rev,q:$('#question').value.trim()};$('#ct').textContent=c.en+' · '+c.ko;$('#or').textContent=rev?'역방향 REVERSED':'정방향 UPRIGHT';$('#meaning').textContent=(rev?c.r:c.u);const code=cardCode(c.en);const img=$('#cardimg');img.style.display='block';img.alt='';img.classList.toggle('reversed',rev);let sources=cardSources(code);let si=0;img.onerror=()=>{si++;if(si<sources.length){img.src=sources[si]}else{img.onerror=null;img.style.display='none'}};img.src=sources[0];$('#face').style.transform='none';$('#reflection').value='';show('result');prepareShare(current,sources)};
 $('#save').onclick=()=>{if(!current||document.querySelector('.save-check-overlay'))return;let arr=JSON.parse(localStorage.getItem('boriRecords')||'[]');arr.unshift({...current,text:$('#reflection').value,at:new Date().toISOString()});localStorage.setItem('boriRecords',JSON.stringify(arr));const overlay=document.createElement('div');overlay.className='save-check-overlay';overlay.setAttribute('role','status');overlay.setAttribute('aria-label','기록 완료');overlay.innerHTML='<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="ink-path" d="M24 82 L63 119 L138 38" fill="none" stroke="rgba(166,46,51,.76)" stroke-width="17" stroke-linecap="square" stroke-linejoin="miter"/></svg>';document.body.append(overlay);playEffect('pen-stroke.wav',.35);setTimeout(()=>{overlay.remove();show('home')},1120)};
 $('#again').onclick=()=>show('home');$('#homeNav').onclick=()=>show('home');$('#recordsNav').onclick=()=>show('records');
 function render(){let a=JSON.parse(localStorage.getItem('boriRecords')||'[]'),l=$('#list');if(!a.length){l.innerHTML='<div class="empty">아직 보관된 마음이 없어요.</div>';return}l.innerHTML=a.map((x,i)=>{const original=cards.find(c=>String(c.en).trim().toLowerCase()===String(x.en||'').trim().toLowerCase()),meaning=(x.rev?(x.r||original?.r):(x.u||original?.u))||'';return `<div class="item"><b>${new Date(x.at).toLocaleString('ko-KR')}</b><br>${esc(String(x.en||''))} · ${esc(String(x.ko||''))} / ${x.rev?'역방향':'정방향'}<div class="record-main"><img class="record-card-image${x.rev?' reversed':''}" src="${cardSources(cardCode(String(x.en||'')))[0]}" alt="${esc(String(x.ko||x.en||'타로 카드'))} 카드" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/sixseeds/tarot-api@main/cards/${cardCode(String(x.en||''))}.jpg'"><div class="record-details">${x.q?`<p>Q. ${esc(String(x.q))}</p>`:''}${meaning?`<p class="record-meaning"><b>카드 해석</b><span>${esc(String(meaning))}</span></p>`:''}${x.text?`<p>${esc(String(x.text))}</p>`:''}<button type="button" class="record-delete" data-index="${i}">삭제</button></div></div></div>`}).join('')}
