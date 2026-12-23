@@ -113,11 +113,35 @@ body{background:#1c1c26;color:#292633}
 .records .item[data-record-index]{cursor:pointer}
 .records .record-open{font:inherit;color:inherit;border:0;padding:0;background:none;text-align:left;cursor:pointer}
 .records .record-open:focus-visible{outline:2px solid #77616b;outline-offset:2px}
-</style></head><body><main class="app"><header class="top"><button id="sound" class="sound">♪</button></header>
+
+/* Main-screen help matches the existing pixel music toggle. */
+#tarotHelp{right:40px!important;cursor:pointer}
+#tarotHelp[hidden]{display:none!important}
+#tarotHelp svg{width:10px;height:12px;display:block;shape-rendering:crispEdges}
+#tarotGuide{width:calc(100% - 32px);max-width:390px;max-height:88vh;max-height:88dvh;overflow:auto;margin:auto;padding:20px 19px 16px;background:#66565d;color:#f1d1be;border:4px solid #292734;box-shadow:5px 5px 0 #22222c;text-align:center;font:13px/1.65 monospace;word-break:keep-all;overflow-wrap:break-word;overscroll-behavior:contain}
+#tarotGuide::backdrop{background:#1d1425bb}
+#tarotGuide h2{font-size:16px;line-height:1.4;margin:0 0 18px;color:#f1d1be}
+#tarotGuide p{margin:0 0 13px}
+#tarotGuide .guide-last{margin:19px 0 16px;color:#f1d1be;font-weight:bold}
+#tarotGuide .guide-close{background:#bd9b91;color:#2a2832;border:3px solid #272630;box-shadow:3px 3px 0 #24232d;font:700 12px monospace;padding:6px 22px;cursor:pointer}
+@media(max-width:360px){#tarotGuide{padding:17px 14px 14px;font-size:12.5px}#tarotGuide p{margin-bottom:12px}}
+</style></head><body><main class="app"><header class="top"><button id="tarotHelp" class="sound" type="button" aria-label="타로 카드란?" aria-haspopup="dialog" aria-controls="tarotGuide"><svg viewBox="0 0 7 9" fill="currentColor" aria-hidden="true"><path d="M1 0h5v1h1v3H6v1H4v2H3V4h2V3h1V1H1v2H0V1h1zM3 8h1v1H3z"/></svg></button><button id="sound" class="sound">♪</button></header>
 <section id="home"><div class="scene"></div><div class="panel"><h2>어쩌면 이미 답은 정해져 있을지도 모릅니다.</h2><textarea id="question" rows="3" placeholder="궁금한 것을 적어도 되고, 비워도 괜찮아요."></textarea><div id="deck" class="deck">☾</div><button id="draw" class="btn">카드 열기</button></div></section>
 <section id="result" class="hidden"><div class="panel"><div class="deck cardface" id="face"><img id="cardimg" alt="뽑은 타로 카드"></div><h2 id="ct" class="cardtitle"></h2><div id="or" class="orient"></div><p id="meaning"></p><hr><p><b>이 카드를 보고 어떤 생각이 들었나요?</b></p><textarea id="reflection" rows="8" placeholder="마음에 떠오른 걸 자유롭게 적어주세요."></textarea><button id="save" class="btn">기록하기</button><button id="again" class="btn">한 장 더 뽑기</button><div class="result-share-row"><button id="share" type="button" aria-label="공유하기" title="공유하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/></svg></button></div></div></section>
 <section id="records" class="hidden records"><div class="panel"><h2>마음 기록</h2><div id="list"></div><hr><div class="backup"><button id="export" class="btn">기록 백업하기</button><button id="importBtn" class="btn">기록 불러오기</button><input id="importFile" class="file" type="file" accept="application/json"></div><p class="tiny">백업 파일에는 질문·카드·정/역방향·기록·날짜가 함께 저장돼요.</p></div></section>
 <nav class="nav"><button id="recordsNav">▣ 기록</button><button id="homeNav">⌂ 홈</button></nav></main>
+<dialog id="tarotGuide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">타로 카드란?</h2>
+  <p>타로 카드 자체에 특별한 힘이 있는 것이 아니라, 타로는 일종의 도구이다.</p>
+  <p>내가 화가라면 타로 카드는 붓과 물감인 셈이다.</p>
+  <p>그렇다면 그 물감의 재료는 무엇인가?<br>타로의 신비주의적 관점에서는 이를 우주적 에너지라고 본다.</p>
+  <p>흔히 우리가 말하는 무속의 신점, 점성술, 예지몽 등과도 일맥상통하는 개념이다.</p>
+  <p>가장 쉬운 예를 들어보자.<br>멀리 사는 친구가 다치는 꿈을 꾸었는데 실제로 그 친구에게 비슷한 일이 일어났다거나, 가까운 사람이 대신 태몽을 꾸어 주는 일 말이다.</p>
+  <p>타로 역시 이러한 보이지 않는 연결과 에너지를 이용하는 도구라고 볼 수 있다.</p>
+  <p>그 말인즉슨, 타로 카드 자체를 맹신하기보다는 진심을 담아 카드를 뽑고, 그 결과가 어떠하든 열린 마음으로 받아들이며 섭리에 순응하는 태도가 중요하다는 것이다.</p>
+  <p class="guide-last">우주는 스스로 구하는 자를 돕는다.</p>
+  <button id="guideClose" class="guide-close" type="button" autofocus>확인</button>
+</dialog>
 
 <script>
 let cards=[],current=null,soundOn=true;const $=s=>document.querySelector(s);fetch('cards.json?v=20261114-record-images').then(r=>r.json()).then(x=>{cards=x;if(!$('#records').classList.contains('hidden'))render()});if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
@@ -191,7 +215,12 @@ window.addEventListener('pageshow',()=>{if(soundOn)startBgm()});
 $('#sound').onclick=()=>{soundOn=!soundOn;$('#sound').textContent=soundOn?'♪':'×';if(soundOn)startBgm();else stopBgm()};
 function cardCode(name){const major=['The Fool','The Magician','The High Priestess','The Empress','The Emperor','The Hierophant','The Lovers','The Chariot','Strength','The Hermit','Wheel of Fortune','Justice','The Hanged Man','Death','Temperance','The Devil','The Tower','The Star','The Moon','The Sun','Judgement','The World'];let i=major.indexOf(name);if(i>=0)return 'ar'+String(i).padStart(2,'0');const suits={Wands:'wa',Cups:'cu',Swords:'sw',Pentacles:'pe'};for(const [suit,prefix] of Object.entries(suits)){if(name.endsWith(' of '+suit)){const rank=name.slice(0,-(' of '+suit).length),ranks={Ace:1,Two:2,Three:3,Four:4,Five:5,Six:6,Seven:7,Eight:8,Nine:9,Ten:10,Page:11,Knight:12,Queen:13,King:14};return prefix+String(ranks[rank]).padStart(2,'0')}}return 'ar00'}
 function cardSources(code){return ['https://raw.githubusercontent.com/sixseeds/tarot-api/main/cards/'+code+'.jpg','https://cdn.jsdelivr.net/gh/sixseeds/tarot-api@main/cards/'+code+'.jpg','https://petaloverflow.github.io/tarot-api/cards/'+code+'.jpg']}
-function show(id){['home','result','records'].forEach(x=>$('#'+x).classList.toggle('hidden',x!==id));if(id==='records')render()}
+const helpButton=$('#tarotHelp'),guideDialog=$('#tarotGuide');
+helpButton.addEventListener('click',()=>{if(!guideDialog.open){guideDialog.showModal();guideDialog.scrollTop=0}});
+$('#guideClose').addEventListener('click',()=>guideDialog.close());
+guideDialog.addEventListener('click',e=>{if(e.target!==guideDialog)return;const r=guideDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guideDialog.close()});
+guideDialog.addEventListener('close',()=>{if(!helpButton.hidden)helpButton.focus({preventScroll:true})});
+function show(id){['home','result','records'].forEach(x=>$('#'+x).classList.toggle('hidden',x!==id));helpButton.hidden=id!=='home';if(id!=='home'&&guideDialog.open)guideDialog.close();if(id==='records')render()}
 function secureRandomInt(max){if(!Number.isSafeInteger(max)||max<1||max>4294967296)throw new RangeError('Invalid random range');const range=4294967296,limit=Math.floor(range/max)*max,buf=new Uint32Array(1);do{crypto.getRandomValues(buf)}while(buf[0]>=limit);return buf[0]%max}
 
 /* Share only the drawn card, direction and interpretation. Never include private notes or questions. */
