@@ -109,6 +109,10 @@ body{background:#1c1c26;color:#292633}
 #result #share:active{opacity:.55}
 #result #share:focus-visible{outline:2px solid #55434b;outline-offset:1px}
 #result #share:disabled{opacity:.45;cursor:wait}
+/* Existing records can be reopened without changing their layout. */
+.records .item[data-record-index]{cursor:pointer}
+.records .record-open{font:inherit;color:inherit;border:0;padding:0;background:none;text-align:left;cursor:pointer}
+.records .record-open:focus-visible{outline:2px solid #77616b;outline-offset:2px}
 </style></head><body><main class="app"><header class="top"><button id="sound" class="sound">♪</button></header>
 <section id="home"><div class="scene"></div><div class="panel"><h2>어쩌면 이미 답은 정해져 있을지도 모릅니다.</h2><textarea id="question" rows="3" placeholder="궁금한 것을 적어도 되고, 비워도 괜찮아요."></textarea><div id="deck" class="deck">☾</div><button id="draw" class="btn">카드 열기</button></div></section>
 <section id="result" class="hidden"><div class="panel"><div class="deck cardface" id="face"><img id="cardimg" alt="뽑은 타로 카드"></div><h2 id="ct" class="cardtitle"></h2><div id="or" class="orient"></div><p id="meaning"></p><hr><p><b>이 카드를 보고 어떤 생각이 들었나요?</b></p><textarea id="reflection" rows="8" placeholder="마음에 떠오른 걸 자유롭게 적어주세요."></textarea><button id="save" class="btn">기록하기</button><button id="again" class="btn">한 장 더 뽑기</button><div class="result-share-row"><button id="share" type="button" aria-label="공유하기" title="공유하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 10H4v11h16V10h-3"/></svg></button></div></div></section>
@@ -200,24 +204,35 @@ async function prepareShare(c,sources){
   try{
     let im=null;for(const src of sources){if(version!==shareVersion)return;try{im=await shareImage(src);break}catch(e){}}
     if(!im||version!==shareVersion)return;
-    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),w=800,p=58;
+    // Fixed Story canvas, with the reading in the central safe area.
+    const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
+    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,p=120;
     const title=c.en+' · '+c.ko,meaning=String(c.rev?c.r:c.u);
-    ctx.font='bold 36px sans-serif';const titles=shareLines(ctx,title,w-2*p);
-    ctx.font='30px sans-serif';const lines=shareLines(ctx,meaning,w-2*p);
-    const cardH=530,cardW=Math.min(335,cardH*im.naturalWidth/im.naturalHeight);
-    canvas.width=w;canvas.height=cardH+titles.length*45+lines.length*46+238;
-    ctx.fillStyle='#2f2937';ctx.fillRect(0,0,w,canvas.height);
-    ctx.fillStyle='#d1b4a5';ctx.fillRect(22,22,w-44,canvas.height-44);
-    ctx.strokeStyle='#292734';ctx.lineWidth=6;ctx.strokeRect(22,22,w-44,canvas.height-44);
-    ctx.save();ctx.translate(w/2,58+cardH/2);if(c.rev)ctx.rotate(Math.PI);
+    let tf=44,bf=38,titles,lines,cardH,cardW,total;
+    const gap=34,orientH=68,ruleH=32;
+    const maxCardW=520,maxCardH=840,aspect=im.naturalWidth/im.naturalHeight;
+    cardH=Math.min(maxCardH,maxCardW/aspect);cardW=cardH*aspect;
+    function measure(){
+      ctx.font='bold '+tf+'px sans-serif';titles=shareLines(ctx,title,w-2*p);
+      ctx.font=bf+'px sans-serif';lines=shareLines(ctx,meaning,w-2*p);
+      total=cardH+gap+titles.length*tf*1.3+orientH+ruleH+lines.length*bf*1.48;
+    }
+    measure();
+    while(total>1390&&tf>26&&bf>20){tf-=2;bf-=2;measure()}
+    if(total>1390&&cardH>400){cardH=Math.max(400,cardH-(total-1390));cardW=cardH*aspect;measure()}
+    ctx.fillStyle='#2f2937';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#d1b4a5';ctx.fillRect(32,32,w-64,h-64);
+    ctx.strokeStyle='#292734';ctx.lineWidth=6;ctx.strokeRect(32,32,w-64,h-64);
+    let y=(h-total)/2;
+    ctx.save();ctx.translate(w/2,y+cardH/2);if(c.rev)ctx.rotate(Math.PI);
     ctx.drawImage(im,-cardW/2,-cardH/2,cardW,cardH);ctx.restore();
-    let y=58+cardH+42;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#292734';ctx.font='bold 36px sans-serif';
-    for(const line of titles){ctx.fillText(line,w/2,y);y+=45}
-    ctx.font='26px sans-serif';ctx.fillStyle='#77616b';ctx.fillText(c.rev?'역방향 REVERSED':'정방향 UPRIGHT',w/2,y+8);y+=66;
-    ctx.fillStyle='#292734';ctx.fillRect(p,y,w-2*p,2);y+=23;
-    ctx.font='30px sans-serif';ctx.textAlign='left';for(const line of lines){ctx.fillText(line,p,y);y+=46}
+    y+=cardH+gap;ctx.textAlign='center';ctx.textBaseline='top';ctx.fillStyle='#292734';ctx.font='bold '+tf+'px sans-serif';
+    for(const line of titles){ctx.fillText(line,w/2,y);y+=tf*1.3}
+    ctx.font='30px sans-serif';ctx.fillStyle='#77616b';ctx.fillText(c.rev?'역방향 REVERSED':'정방향 UPRIGHT',w/2,y+12);y+=orientH;
+    ctx.fillStyle='#292734';ctx.fillRect(p,y,w-2*p,2);y+=ruleH;
+    ctx.font=bf+'px sans-serif';ctx.textAlign='left';for(const line of lines){ctx.fillText(line,p,y);y+=bf*1.48}
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-    if(blob&&version===shareVersion)shareFile=new File([blob],'tarot-'+cardCode(c.en)+'.png',{type:'image/png'});
+    if(blob&&version===shareVersion)shareFile=new File([blob],'tarot-story-'+cardCode(c.en)+'.png',{type:'image/png'});
   }catch(e){}finally{if(version===shareVersion)$('#share').disabled=false}
 }
 function saveShareImage(file){const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)}
@@ -228,6 +243,7 @@ $('#share').onclick=async()=>{
   try{
     if(navigator.share){
       if(file&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:data.title});return}
+      if(file){saveShareImage(file);return}
       await navigator.share(data);return;
     }
     if(file){saveShareImage(file);return}
@@ -240,11 +256,34 @@ $('#share').onclick=async()=>{
   }}finally{sharing=false}
 };
 
-$('#draw').onclick=()=>{if(!cards.length)return;let choice=secureRandomInt(cards.length*2);let c=cards[Math.floor(choice/2)],rev=(choice%2===1);current={...c,rev,q:$('#question').value.trim()};$('#ct').textContent=c.en+' · '+c.ko;$('#or').textContent=rev?'역방향 REVERSED':'정방향 UPRIGHT';$('#meaning').textContent=(rev?c.r:c.u);const code=cardCode(c.en);const img=$('#cardimg');img.style.display='block';img.alt='';img.classList.toggle('reversed',rev);let sources=cardSources(code);let si=0;img.onerror=()=>{si++;if(si<sources.length){img.src=sources[si]}else{img.onerror=null;img.style.display='none'}};img.src=sources[0];$('#face').style.transform='none';$('#reflection').value='';show('result');prepareShare(current,sources)};
-$('#save').onclick=()=>{if(!current||document.querySelector('.save-check-overlay'))return;let arr=JSON.parse(localStorage.getItem('boriRecords')||'[]');arr.unshift({...current,text:$('#reflection').value,at:new Date().toISOString()});localStorage.setItem('boriRecords',JSON.stringify(arr));const overlay=document.createElement('div');overlay.className='save-check-overlay';overlay.setAttribute('role','status');overlay.setAttribute('aria-label','기록 완료');overlay.innerHTML='<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="ink-path" d="M24 82 L63 119 L138 38" fill="none" stroke="rgba(166,46,51,.76)" stroke-width="17" stroke-linecap="square" stroke-linejoin="miter"/></svg>';document.body.append(overlay);playEffect('pen-stroke.wav',.35);setTimeout(()=>{overlay.remove();show('home')},1120)};
-$('#again').onclick=()=>show('home');$('#homeNav').onclick=()=>show('home');$('#recordsNav').onclick=()=>show('records');
-function render(){let a=JSON.parse(localStorage.getItem('boriRecords')||'[]'),l=$('#list');if(!a.length){l.innerHTML='<div class="empty">아직 보관된 마음이 없어요.</div>';return}l.innerHTML=a.map((x,i)=>{const original=cards.find(c=>String(c.en).trim().toLowerCase()===String(x.en||'').trim().toLowerCase()),meaning=(x.rev?(x.r||original?.r):(x.u||original?.u))||'';return `<div class="item"><b>${new Date(x.at).toLocaleString('ko-KR')}</b><br>${esc(String(x.en||''))} · ${esc(String(x.ko||''))} / ${x.rev?'역방향':'정방향'}<div class="record-main"><img class="record-card-image${x.rev?' reversed':''}" src="${cardSources(cardCode(String(x.en||'')))[0]}" alt="${esc(String(x.ko||x.en||'타로 카드'))} 카드" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/sixseeds/tarot-api@main/cards/${cardCode(String(x.en||''))}.jpg'"><div class="record-details">${x.q?`<p>Q. ${esc(String(x.q))}</p>`:''}${meaning?`<p class="record-meaning"><b>카드 해석</b><span>${esc(String(meaning))}</span></p>`:''}${x.text?`<p>${esc(String(x.text))}</p>`:''}<button type="button" class="record-delete" data-index="${i}">삭제</button></div></div></div>`}).join('')}
-$('#list').addEventListener('click',e=>{const btn=e.target.closest('.record-delete');if(!btn)return;const index=Number(btn.dataset.index);if(!Number.isInteger(index)||!confirm('이 마음 기록을 삭제하시겠어요?'))return;const records=JSON.parse(localStorage.getItem('boriRecords')||'[]');if(index<0||index>=records.length)return;records.splice(index,1);localStorage.setItem('boriRecords',JSON.stringify(records));render()});
+let editRecord=null;
+function recordCard(x){
+  const original=cards.find(c=>String(c.en).trim().toLowerCase()===String(x.en||'').trim().toLowerCase());
+  return {...original,...x,en:String(x.en||original?.en||''),ko:String(x.ko||original?.ko||''),u:String(x.u||original?.u||''),r:String(x.r||original?.r||'')};
+}
+function displayResult(c,record=null){
+  current=c;editRecord=record;
+  $('#save').textContent=record?'수정하기':'기록하기';
+  $('#again').textContent=record?'목록으로':'한 장 더 뽑기';
+  $('#ct').textContent=c.en+' · '+c.ko;
+  $('#or').textContent=c.rev?'역방향 REVERSED':'정방향 UPRIGHT';
+  $('#meaning').textContent=c.rev?c.r:c.u;
+  const img=$('#cardimg'),sources=cardSources(cardCode(c.en));img.style.display='block';img.alt='';img.classList.toggle('reversed',c.rev);
+  let si=0;img.onerror=()=>{si++;if(si<sources.length){img.src=sources[si]}else{img.onerror=null;img.style.display='none'}};
+  img.src=sources[0];$('#face').style.transform='none';
+  $('#reflection').value=record?String(c.text||''):'';
+  show('result');prepareShare(c,sources);window.scrollTo(0,0);
+}
+function reopenRecord(index){
+  const records=JSON.parse(localStorage.getItem('boriRecords')||'[]');
+  if(!Number.isInteger(index)||index<0||index>=records.length)return;
+  const x=records[index];displayResult(recordCard(x),{index,snapshot:JSON.stringify(x)});
+}
+$('#draw').onclick=()=>{if(!cards.length)return;let choice=secureRandomInt(cards.length*2);let c=cards[Math.floor(choice/2)],rev=(choice%2===1);displayResult({...c,rev,q:$('#question').value.trim()})};
+$('#save').onclick=()=>{if(!current||document.querySelector('.save-check-overlay'))return;let arr=JSON.parse(localStorage.getItem('boriRecords')||'[]'),destination=editRecord?'records':'home';if(editRecord){let i=editRecord.index;if(JSON.stringify(arr[i])!==editRecord.snapshot){const matches=arr.map((x,j)=>JSON.stringify(x)===editRecord.snapshot?j:-1).filter(j=>j>=0);if(matches.length!==1){alert('기록이 변경되었어요. 목록에서 다시 열어주세요.');show('records');return}i=matches[0]}arr[i]={...arr[i],text:$('#reflection').value};editRecord={index:i,snapshot:JSON.stringify(arr[i])}}else arr.unshift({...current,text:$('#reflection').value,at:new Date().toISOString()});localStorage.setItem('boriRecords',JSON.stringify(arr));const overlay=document.createElement('div');overlay.className='save-check-overlay';overlay.setAttribute('role','status');overlay.setAttribute('aria-label','기록 완료');overlay.innerHTML='<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path class="ink-path" d="M24 82 L63 119 L138 38" fill="none" stroke="rgba(166,46,51,.76)" stroke-width="17" stroke-linecap="square" stroke-linejoin="miter"/></svg>';document.body.append(overlay);playEffect('pen-stroke.wav',.35);setTimeout(()=>{overlay.remove();show(destination)},1120)};
+$('#again').onclick=()=>show(editRecord?'records':'home');$('#homeNav').onclick=()=>show('home');$('#recordsNav').onclick=()=>show('records');
+function render(){let a=JSON.parse(localStorage.getItem('boriRecords')||'[]'),l=$('#list');if(!a.length){l.innerHTML='<div class="empty">아직 보관된 마음이 없어요.</div>';return}l.innerHTML=a.map((x,i)=>{const original=cards.find(c=>String(c.en).trim().toLowerCase()===String(x.en||'').trim().toLowerCase()),meaning=(x.rev?(x.r||original?.r):(x.u||original?.u))||'';return `<div class="item" data-record-index="${i}"><button type="button" class="record-open" aria-label="기록 다시 열기"><b>${new Date(x.at).toLocaleString('ko-KR')}</b></button><br>${esc(String(x.en||''))} · ${esc(String(x.ko||''))} / ${x.rev?'역방향':'정방향'}<div class="record-main"><img class="record-card-image${x.rev?' reversed':''}" src="${cardSources(cardCode(String(x.en||'')))[0]}" alt="${esc(String(x.ko||x.en||'타로 카드'))} 카드" loading="lazy" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/gh/sixseeds/tarot-api@main/cards/${cardCode(String(x.en||''))}.jpg'"><div class="record-details">${x.q?`<p>Q. ${esc(String(x.q))}</p>`:''}${meaning?`<p class="record-meaning"><b>카드 해석</b><span>${esc(String(meaning))}</span></p>`:''}${x.text?`<p>${esc(String(x.text))}</p>`:''}<button type="button" class="record-delete" data-index="${i}">삭제</button></div></div></div>`}).join('')}
+$('#list').addEventListener('click',e=>{const btn=e.target.closest('.record-delete');if(!btn){const item=e.target.closest('.item[data-record-index]');if(item&&!window.getSelection()?.toString())reopenRecord(Number(item.dataset.recordIndex));return}const index=Number(btn.dataset.index);if(!Number.isInteger(index)||!confirm('이 마음 기록을 삭제하시겠어요?'))return;const records=JSON.parse(localStorage.getItem('boriRecords')||'[]');if(index<0||index>=records.length)return;records.splice(index,1);localStorage.setItem('boriRecords',JSON.stringify(records));render()});
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('#export').onclick=()=>{let data=localStorage.getItem('boriRecords')||'[]',blob=new Blob([data],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='보리의마음상점_백업.json';a.click();URL.revokeObjectURL(a.href)};$('#importBtn').onclick=()=>$('#importFile').click();$('#importFile').onchange=async e=>{try{let t=await e.target.files[0].text(),j=JSON.parse(t);if(!Array.isArray(j))throw 0;localStorage.setItem('boriRecords',JSON.stringify(j));render();alert('기록을 불러왔어요.')}catch{alert('올바른 백업 파일이 아니에요.')}};
 </script></body></html>
